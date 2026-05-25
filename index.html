@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+<title>SmartCity Drone Surveillance</title>
+<style>
+/* ── reset & base ─────────────────────────────────────────── */
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#07090f;--panel:#0b1018;--panel2:#0e1520;
+  --border:#16253a;--text:#c0cdd8;--muted:#4a6070;
+  --accent:#38bdf8;--danger:#f87171;--ok:#34d399;
+  --warn:#fbbf24;--font:'Segoe UI',system-ui,sans-serif
+}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--text);font-family:var(--font);
+     display:flex;flex-direction:column}
+
+/* ── header bar ───────────────────────────────────────────── */
+#hdr{
+  background:var(--panel);border-bottom:1px solid var(--border);
+  padding:0 14px;height:46px;display:flex;align-items:center;
+  gap:10px;flex-shrink:0;flex-wrap:nowrap;overflow:hidden
+}
+#hdr h1{
+  font-size:12px;font-weight:700;letter-spacing:1.2px;
+  color:var(--accent);white-space:nowrap;text-transform:uppercase;
+  margin-right:4px
+}
+.sep{width:1px;height:20px;background:var(--border);flex-shrink:0}
+.ctrl{display:flex;align-items:center;gap:6px;flex-shrink:0}
+.ctrl label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;white-space:nowrap}
+select{
+  background:var(--panel2);border:1px solid var(--border);border-radius:4px;
+  color:var(--text);font-size:11px;padding:3px 6px;height:26px;cursor:pointer
+}
+input[type=range]{width:72px;accent-color:var(--accent);cursor:pointer}
+#spLbl{font-size:11px;color:var(--accent);min-width:26px;font-family:monospace}
+button{
+  background:var(--panel2);border:1px solid var(--border);border-radius:4px;
+  color:var(--text);font-size:11px;padding:4px 10px;cursor:pointer;
+  transition:all .14s;white-space:nowrap;line-height:1
+}
+button:hover{background:#1a2d40;color:#fff;border-color:var(--accent)}
+button.prim{background:#1e40af;border-color:#2563eb;color:#fff}
+button.prim:hover{background:#2563eb}
+#progressWrap{flex:1;min-width:40px;max-width:160px}
+progress#topProg{
+  width:100%;height:4px;border-radius:2px;border:none;
+  background:var(--panel2);display:block
+}
+progress#topProg::-webkit-progress-bar{background:var(--panel2);border-radius:2px}
+progress#topProg::-webkit-progress-value{background:var(--accent);border-radius:2px;transition:width .1s}
+
+/* ── main layout ──────────────────────────────────────────── */
+#main{display:flex;flex:1;overflow:hidden;min-height:0}
+#cvWrap{flex:1;display:flex;align-items:center;justify-content:center;padding:8px;background:var(--bg)}
+#cv{display:block;border-radius:6px;border:1px solid var(--border);cursor:crosshair}
+
+/* ── monitor panel ────────────────────────────────────────── */
+#mon{
+  width:300px;min-width:260px;background:var(--panel);
+  border-left:1px solid var(--border);display:flex;flex-direction:column;flex-shrink:0
+}
+#monHdr{
+  padding:9px 12px;border-bottom:1px solid var(--border);flex-shrink:0;
+  display:flex;justify-content:space-between;align-items:center
+}
+#monHdr span{font-size:10px;font-weight:700;letter-spacing:1px;color:var(--accent);text-transform:uppercase}
+#tBadge{font-size:10px;color:var(--muted);font-family:monospace}
+#feed{flex:1;overflow-y:auto;padding:6px;display:flex;flex-direction:column;gap:5px}
+#feed::-webkit-scrollbar{width:3px}
+#feed::-webkit-scrollbar-thumb{background:var(--border);border-radius:2px}
+.card{
+  background:var(--panel2);border:1px solid var(--border);border-left:3px solid var(--accent);
+  border-radius:5px;padding:7px 9px;font-size:10px;animation:sIn .18s ease
+}
+.card.drop{border-left-color:var(--danger)}
+@keyframes sIn{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:translateY(0)}}
+.ctop{display:flex;justify-content:space-between;margin-bottom:3px}
+.ctype{font-size:12px;line-height:1.2}
+.ctime{color:var(--muted);font-family:monospace;font-size:9px;padding-top:1px}
+.cmeta{color:var(--muted);margin-bottom:4px;font-size:9px}
+.cbar{background:#0a1420;border-radius:2px;height:3px;overflow:hidden}
+.cbarfill{height:100%;border-radius:2px}
+
+/* ── stats bar ────────────────────────────────────────────── */
+#stats{
+  background:var(--panel);border-top:1px solid var(--border);
+  padding:6px 16px;display:flex;gap:0;align-items:center;flex-shrink:0;flex-wrap:nowrap
+}
+.st{display:flex;flex-direction:column;align-items:center;flex:1}
+.sv{font-size:14px;font-weight:700;color:var(--accent);font-family:monospace}
+.sl{font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;margin-top:1px}
+.st-sep{width:1px;height:28px;background:var(--border)}
+
+/* ── overlay ──────────────────────────────────────────────── */
+#ov{
+  position:fixed;inset:0;background:rgba(7,9,15,.94);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;z-index:100;gap:14px
+}
+#ov.h{display:none}
+.spin{width:30px;height:30px;border:2px solid var(--border);border-top-color:var(--accent);
+      border-radius:50%;animation:rot .7s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+#ldMsg{color:var(--muted);font-size:13px}
+#errBox{
+  background:#120d0d;border:1px solid var(--danger);border-radius:6px;
+  padding:14px 20px;max-width:380px;color:var(--danger);font-size:11px;
+  white-space:pre-line;text-align:center;display:none;line-height:1.7
+}
+#errBox.v{display:block}
+
+/* ── mobile layout ────────────────────────────────────────── */
+@media(max-width:700px){
+  #hdr h1{display:none}
+  #progressWrap{display:none}
+  #main{flex-direction:column}
+  #mon{width:100%;min-width:0;max-height:220px;border-left:none;border-top:1px solid var(--border)}
+  #cvWrap{padding:4px}
+  .sep:nth-child(3){display:none}
+  button{padding:4px 7px}
+  .sv{font-size:12px}
+  .sl{font-size:7px}
+  #stats{padding:4px 8px}
+}
+@media(max-width:420px){
+  #hdr{height:auto;padding:6px 10px;flex-wrap:wrap;gap:6px}
+  #hdr>*{flex-shrink:1}
+  #mon{max-height:180px}
+}
+</style>
+</head>
+<body>
+
+<div id="ov">
+  <div class="spin"></div>
+  <div id="ldMsg">Loading CSV data…</div>
+  <div id="errBox"></div>
+</div>
+
+<div id="hdr">
+  <h1>&#x25C6; SmartCity Drone Surveillance</h1>
+  <div class="sep"></div>
+  <div class="ctrl">
+    <label>Algorithm</label>
+    <select id="algoSel">
+      <option value="Greedy">Greedy</option>
+      <option value="Flooding">Flooding</option>
+      <option value="Probabilistic">Probabilistic</option>
+      <option value="Random">Random</option>
+      <option value="MinHop">MinHop</option>
+      <option value="Dijkstra" selected>Dijkstra</option>
+      <option value="DFS">DFS</option>
+      <option value="Custom_TPR">Custom TPR</option>
+    </select>
+  </div>
+  <div class="sep"></div>
+  <div class="ctrl">
+    <label>Speed</label>
+    <input type="range" id="spSlider" min="1" max="20" value="6">
+    <span id="spLbl">6×</span>
+  </div>
+  <button class="prim" id="playBtn">&#9654; Play</button>
+  <button id="rstBtn">&#8635; Reset</button>
+  <button id="relBtn">&#8635; Reload</button>
+  <div class="sep" id="progressWrap" style="width:auto;height:auto">
+    <progress id="topProg" value="0" max="1"></progress>
+  </div>
+</div>
+
+<div id="main">
+  <div id="cvWrap"><canvas id="cv"></canvas></div>
+  <div id="mon">
+    <div id="monHdr">
+      <span>&#x25A3; Base Station Monitor</span>
+      <span id="tBadge">t = 0.00 s</span>
+    </div>
+    <div id="feed"></div>
+  </div>
+</div>
+
+<div id="stats">
+  <div class="st"><div class="sv" id="st-d">0</div><div class="sl">Delivered</div></div>
+  <div class="st-sep"></div>
+  <div class="st"><div class="sv" id="st-dr">0</div><div class="sl">Dropped</div></div>
+  <div class="st-sep"></div>
+  <div class="st"><div class="sv" id="st-r">—</div><div class="sl">Delivery %</div></div>
+  <div class="st-sep"></div>
+  <div class="st"><div class="sv" id="st-l">—</div><div class="sl">Latency</div></div>
+  <div class="st-sep"></div>
+  <div class="st"><div class="sv" id="st-h">—</div><div class="sl">Avg Hops</div></div>
+  <div class="st-sep"></div>
+  <div class="st"><div class="sv" id="st-o">—</div><div class="sl">Overhead</div></div>
+</div>
+
+<script>
+// ── constants ──────────────────────────────────────────────
+const SIM=1000, GRID=5, ZW=SIM/GRID;
+const BSX=500, BSY=500;
+const DRONE_MPS=10;
+const MARKER_LIFE=28; // sim-seconds anomaly marker persists
+
+const ALGO_COL={
+  Greedy:'#fb923c', Flooding:'#4ade80', Probabilistic:'#c084fc',
+  Random:'#fbbf24', MinHop:'#38bdf8',  Dijkstra:'#60a5fa',
+  DFS:'#f87171',    Custom_TPR:'#facc15'
+};
+const ANOM_EMOJI={fire:'🔥',smoke:'💨',intrusion:'🚨',traffic:'🚗',flood:'🌊'};
+function emojiFor(t){
+  if(!t)return'⚠️';
+  const lc=t.toLowerCase();
+  for(const[k,v]of Object.entries(ANOM_EMOJI))if(lc.includes(k))return v;
+  return'⚠️';
+}
+
+// ── canvas ─────────────────────────────────────────────────
+const cv=document.getElementById('cv');
+const ctx=cv.getContext('2d');
+let CS=680;
+
+function resize(){
+  const wrap=document.getElementById('cvWrap');
+  CS=Math.max(340,Math.min(wrap.clientWidth-12,wrap.clientHeight-12,800));
+  cv.width=cv.height=CS;
+  buildingCache=null; // regenerate on next draw
+}
+function sc(x,y){return[x*CS/SIM, y*CS/SIM];}
+
+// ── zone / drone helpers ───────────────────────────────────
+function zoneRect(id){return{x:(id%GRID)*ZW,y:Math.floor(id/GRID)*ZW,w:ZW,h:ZW};}
+function zoneCentre(id){const z=zoneRect(id);return{x:z.x+z.w/2,y:z.y+z.h/2};}
+
+// ── building layout (deterministic seeded) ─────────────────
+let buildingCache=null;
+function pseudoRand(seed){return((seed*1664525+1013904223)>>>0)/0xFFFFFFFF;}
+function getBuildings(){
+  if(buildingCache)return buildingCache;
+  buildingCache=[];
+  for(let id=0;id<25;id++){
+    const z=zoneRect(id);
+    const seed=id*317+91;
+    const n=2; // max 2 per zone — keeps it clean
+    for(let b=0;b<n;b++){
+      const s=seed+b*13;
+      const bx=z.x+ZW*.18+pseudoRand(s)*(ZW*.46);
+      const by=z.y+ZW*.18+pseudoRand(s+1)*(ZW*.46);
+      const bw=ZW*(0.1+pseudoRand(s+2)*0.12);
+      const bh=ZW*(0.1+pseudoRand(s+3)*0.14);
+      buildingCache.push({id,x:bx,y:by,w:bw,h:bh,s:(s%7)});
+    }
+  }
+  return buildingCache;
+}
+
+// ── drone state ────────────────────────────────────────────
+let droneState={};
+let currentAlgo='Dijkstra';
+function initDrones(n){
+  droneState={};
+  for(let i=0;i<n;i++){
+    const z=zoneRect(i);
+    const cx=z.x+z.w/2,cy=z.y+z.h/2;
+    droneState[i]={
+      x:cx,y:cy,
+      tx:z.x+20+Math.random()*(z.w-40),
+      ty:z.y+20+Math.random()*(z.h-40),
+      angle:Math.random()*Math.PI*2,
+      propA:Math.random()*Math.PI*2,
+      detectUntil:-1,relayUntil:-1
+    };
+  }
+}
+function moveDrones(sDt){
+  for(const[ids,st]of Object.entries(droneState)){
+    const id=parseInt(ids);
+    const z=zoneRect(id);
+    const dx=st.tx-st.x,dy=st.ty-st.y;
+    const dist=Math.hypot(dx,dy);
+    const step=DRONE_MPS*sDt;
+    if(dist<step){
+      st.x=st.tx;st.y=st.ty;
+      st.tx=z.x+18+Math.random()*(z.w-36);
+      st.ty=z.y+18+Math.random()*(z.h-36);
+    } else {
+      st.angle=Math.atan2(dy,dx);
+      st.x+=dx/dist*step;st.y+=dy/dist*step;
+    }
+    const rpm=(simTime<st.relayUntil)?22:11;
+    st.propA+=rpm*sDt;
+  }
+}
+
+// ── anomaly markers ────────────────────────────────────────
+let anomalyMarkers=[];
+// {x,y,type,t,droneId}
+
+// ── packets ────────────────────────────────────────────────
+let packets=[];
+// {fx,fy,tx,ty,color,progress,trail:[]}
+
+// ── simulation state ───────────────────────────────────────
+let events=[],simDuration=300,simTime=0,eventCursor=0;
+let playing=false,lastRT=null,rafId=null,idleRafId=null;
+let stDel=0,stDrop=0,stLatSum=0,stHops=0,stFwd=0;
+
+// ── CSV loading ────────────────────────────────────────────
+async function fetchCSV(url){
+  const r=await fetch(url+'?t='+Date.now());
+  if(!r.ok)throw new Error(`HTTP ${r.status} → ${url}`);
+  const txt=await r.text();
+  const lines=txt.trim().split('\n');
+  if(lines.length<2)return[];
+  const hdr=lines[0].split(',').map(h=>h.trim());
+  return lines.slice(1).map(l=>{
+    const v=l.split(',');
+    const o={};hdr.forEach((h,i)=>o[h]=(v[i]||'').trim());
+    return o;
+  });
+}
+async function loadData(algo){
+  const b=`results/comparison/${algo}/${algo}`;
+  const[hops,dets,alts]=await Promise.all([
+    fetchCSV(b+'_hop_log.csv').catch(()=>[]),
+    fetchCSV(b+'_detection_log.csv').catch(()=>[]),
+    fetchCSV(b+'_alert_log.csv').catch(()=>[]),
+  ]);
+  const evs=[];
+  dets.forEach(r=>evs.push({t:+r.simTime_s,k:'det',droneId:+r.droneId,
+    type:r.anomalyType,conf:+r.confidence,px:+r.posX_m,py:+r.posY_m}));
+  hops.forEach(r=>evs.push({t:+r.simTime_s,k:'hop',
+    from:+r.senderDroneId,to:+r.receiverId,toBase:r.toBase==='1',
+    src:+r.sourceDroneId,hops:+r.hopCount}));
+  alts.forEach(r=>{
+    if(r.duplicate==='1')return;
+    evs.push({t:+r.simTime_s,k:'alert',src:+r.sourceDroneId,
+      type:r.anomalyType,hops:+r.hopCount,lat:+r.latency_s,conf:+r.confidence});
+  });
+  evs.sort((a,b)=>a.t-b.t);
+  if(evs.length)simDuration=Math.max(...evs.map(e=>e.t))*1.05;
+  return evs;
+}
+
+// ── event processing ───────────────────────────────────────
+function processTo(t){
+  while(eventCursor<events.length&&events[eventCursor].t<=t)fireEv(events[eventCursor++]);
+}
+function fireEv(ev){
+  const col=ALGO_COL[currentAlgo]||'#60a5fa';
+  if(ev.k==='det'){
+    const st=droneState[ev.droneId];
+    if(st){st.x=ev.px;st.y=ev.py;st.detectUntil=ev.t+3;}
+    anomalyMarkers.push({x:ev.px,y:ev.py,type:ev.type,t:ev.t,droneId:ev.droneId,conf:ev.conf});
+  }
+  if(ev.k==='hop'){
+    const fs=droneState[ev.from];if(!fs)return;
+    fs.relayUntil=ev.t+1.5;
+    const fx=fs.x,fy=fs.y;
+    let tx,ty;
+    if(ev.toBase){tx=BSX;ty=BSY;}
+    else{const ts=droneState[ev.to];if(!ts)return;tx=ts.x;ty=ts.y;}
+    packets.push({fx,fy,tx,ty,color:col,progress:0,trail:[]});
+    stFwd++;
+  }
+  if(ev.k==='alert'){stDel++;stLatSum+=ev.lat;stHops+=ev.hops;pushCard(ev);updateStats();}
+  if(ev.k==='drop'){stDrop++;updateStats();}
+}
+
+// ── monitor cards ──────────────────────────────────────────
+function pushCard(ev){
+  const feed=document.getElementById('feed');
+  const d=document.createElement('div');d.className='card';
+  const conf=Math.round((ev.conf||0.85)*100);
+  const bc=conf>=80?'#34d399':conf>=55?'#fbbf24':'#f87171';
+  d.innerHTML=`<div class="ctop">
+    <span class="ctype">${emojiFor(ev.type)} ${ev.type||'Unknown'}</span>
+    <span class="ctime">t=${ev.t.toFixed(2)}s</span>
+  </div>
+  <div class="cmeta">Drone ${ev.src}&nbsp;&middot;&nbsp;${ev.hops} hops&nbsp;&middot;&nbsp;${(ev.lat*1000).toFixed(0)} ms</div>
+  <div class="cbar"><div class="cbarfill" style="width:${conf}%;background:${bc}"></div></div>`;
+  feed.insertBefore(d,feed.firstChild);
+  while(feed.children.length>60)feed.removeChild(feed.lastChild);
+}
+function updateStats(){
+  const tot=stDel+stDrop;
+  document.getElementById('st-d').textContent=stDel;
+  document.getElementById('st-dr').textContent=stDrop;
+  document.getElementById('st-r').textContent=tot?`${(stDel/tot*100).toFixed(1)}%`:'—';
+  document.getElementById('st-l').textContent=stDel?`${(stLatSum/stDel*1000).toFixed(0)}ms`:'—';
+  document.getElementById('st-h').textContent=stDel?`${(stHops/stDel).toFixed(2)}`:'—';
+  document.getElementById('st-o').textContent=stDel?`${(stFwd/stDel).toFixed(2)}`:'—';
+}
+
+// ── DRAWING ────────────────────────────────────────────────
+
+function drawBackground(){
+  // Base
+  ctx.fillStyle='#080c14';ctx.fillRect(0,0,CS,CS);
+
+  // Zone blocks
+  for(let id=0;id<25;id++){
+    const z=zoneRect(id);
+    const[zx,zy]=sc(z.x,z.y);
+    const[zw,zh]=sc(z.w,z.h);
+    const mg=CS/SIM*6;
+    const g=ctx.createLinearGradient(zx+mg,zy+mg,zx+zw-mg,zy+zh-mg);
+    g.addColorStop(0,'#0c1520');g.addColorStop(1,'#090e18');
+    ctx.fillStyle=g;ctx.fillRect(zx+mg,zy+mg,zw-mg*2,zh-mg*2);
+  }
+
+  // Buildings
+  for(const b of getBuildings()){
+    const[bx,by]=sc(b.x,b.y);
+    const[bw,bh]=sc(b.w,b.h);
+    const shade=['#0e1b28','#0c1824','#101e2c','#0b1620','#0f1d2a','#0d1a26','#111f2e'];
+    const g=ctx.createLinearGradient(bx,by,bx+bw,by+bh);
+    g.addColorStop(0,shade[b.s]);g.addColorStop(1,shade[(b.s+2)%7]);
+    ctx.fillStyle=g;ctx.fillRect(bx,by,bw,bh);
+    ctx.strokeStyle='#121e2e';ctx.lineWidth=0.5;ctx.strokeRect(bx,by,bw,bh);
+  }
+
+  // Road grid — subtle separator only
+  ctx.strokeStyle='#0c1624';ctx.lineWidth=4;
+  for(let i=0;i<=GRID;i++){
+    const p=i/GRID*CS;
+    ctx.beginPath();ctx.moveTo(p,0);ctx.lineTo(p,CS);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,p);ctx.lineTo(CS,p);ctx.stroke();
+  }
+  // Centre-line dashes
+  ctx.strokeStyle='#14253a';ctx.lineWidth=1;ctx.setLineDash([6,8]);
+  for(let i=0;i<=GRID;i++){
+    const p=i/GRID*CS;
+    ctx.beginPath();ctx.moveTo(p,0);ctx.lineTo(p,CS);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,p);ctx.lineTo(CS,p);ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // Zone ID — one tiny label per zone, very faint
+  ctx.fillStyle='#182333';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.font=`${CS*0.012}px monospace`;
+  for(let id=0;id<25;id++){
+    const z=zoneRect(id);
+    const[zx,zy]=sc(z.x+z.w/2,z.y+z.h/2);
+    ctx.fillText(`Z${id}`,zx,zy);
+  }
+}
+
+function drawAnomalyMarkers(){
+  const now=simTime;
+  anomalyMarkers=anomalyMarkers.filter(m=>now-m.t<MARKER_LIFE);
+  const T=Date.now()/1000;
+  anomalyMarkers.forEach(m=>{
+    const age=now-m.t;
+    const op=Math.max(0,1-age/MARKER_LIFE);
+    const[cx,cy]=sc(m.x,m.y);
+
+    // 3 staggered expanding rings — like a sonar ping
+    for(let i=0;i<3;i++){
+      const phase=((T*0.55+i/3))%1;
+      const r=5+phase*26;
+      ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);
+      ctx.strokeStyle=`rgba(248,113,113,${op*(1-phase)*0.8})`;
+      ctx.lineWidth=1.4;ctx.stroke();
+    }
+
+    // Solid center dot with glow
+    ctx.save();
+    ctx.shadowColor='#f87171';ctx.shadowBlur=12;
+    ctx.beginPath();ctx.arc(cx,cy,4,0,Math.PI*2);
+    ctx.fillStyle=`rgba(239,68,68,${op})`;ctx.fill();
+    ctx.restore();
+
+    // Anomaly emoji floating above — clean, no extra label
+    ctx.globalAlpha=op;
+    ctx.font=`${CS*0.026}px serif`;
+    ctx.textAlign='center';ctx.textBaseline='bottom';
+    ctx.fillText(emojiFor(m.type),cx,cy-14);
+    ctx.globalAlpha=1;
+  });
+}
+
+function drawDrone(st,id){
+  const[cx,cy]=sc(st.x,st.y);
+  const SZ=CS*0.021;
+  const ARM=SZ*1.3,PROPR=SZ*0.72;
+  const det=simTime<st.detectUntil,rel=simTime<st.relayUntil;
+
+  ctx.save();ctx.translate(cx,cy);ctx.rotate(st.angle+Math.PI/4);
+
+  // Ground shadow
+  ctx.save();
+  ctx.translate(SZ*0.15,SZ*0.3);ctx.scale(1,0.35);
+  ctx.beginPath();ctx.arc(0,0,SZ*1.6,0,Math.PI*2);
+  ctx.fillStyle='rgba(0,0,0,0.35)';ctx.fill();
+  ctx.restore();
+
+  // 4 arms (X-config)
+  const armCol=det?'#7f1d1d':rel?'#1e3a5f':'#1e2d3d';
+  ctx.strokeStyle=armCol;ctx.lineWidth=SZ*0.32;ctx.lineCap='round';
+  for(let a=0;a<4;a++){
+    const ang=a*Math.PI/2;
+    ctx.beginPath();ctx.moveTo(0,0);
+    ctx.lineTo(Math.cos(ang)*ARM,Math.sin(ang)*ARM);ctx.stroke();
+  }
+
+  // Propellers
+  for(let a=0;a<4;a++){
+    const ang=a*Math.PI/2;
+    const px=Math.cos(ang)*ARM,py=Math.sin(ang)*ARM;
+    // Blur disc
+    const dc=det?'rgba(239,68,68,0.18)':rel?'rgba(56,189,248,0.2)':'rgba(56,189,248,0.08)';
+    ctx.beginPath();ctx.arc(px,py,PROPR,0,Math.PI*2);ctx.fillStyle=dc;ctx.fill();
+    // Spinning blades
+    ctx.save();ctx.translate(px,py);ctx.rotate(st.propA+a*Math.PI/2);
+    const bc=det?'#fca5a5':rel?'#7dd3fc':'#93c5fd';
+    ctx.strokeStyle=bc;ctx.lineWidth=SZ*0.16;ctx.lineCap='round';
+    ctx.beginPath();ctx.moveTo(-PROPR*0.88,0);ctx.lineTo(PROPR*0.88,0);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,-PROPR*0.88);ctx.lineTo(0,PROPR*0.88);ctx.stroke();
+    ctx.restore();
+  }
+
+  // Central body
+  const bodyG=ctx.createRadialGradient(0,-SZ*0.1,0,0,0,SZ*0.62);
+  if(det){bodyG.addColorStop(0,'#dc2626');bodyG.addColorStop(1,'#7f1d1d');}
+  else if(rel){bodyG.addColorStop(0,'#0ea5e9');bodyG.addColorStop(1,'#1e3a5f');}
+  else{bodyG.addColorStop(0,'#334155');bodyG.addColorStop(1,'#1e293b');}
+  // Hexagon body
+  ctx.save();ctx.rotate(Math.PI/6);
+  ctx.beginPath();
+  for(let i=0;i<6;i++){const a=i*Math.PI/3;
+    i===0?ctx.moveTo(Math.cos(a)*SZ*.58,Math.sin(a)*SZ*.58)
+         :ctx.lineTo(Math.cos(a)*SZ*.58,Math.sin(a)*SZ*.58);}
+  ctx.closePath();ctx.fillStyle=bodyG;ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.lineWidth=0.8;ctx.stroke();
+  ctx.restore();
+
+  // Top LED
+  ctx.save();
+  const ledC=det?'#ef4444':rel?'#38bdf8':'#4ade80';
+  ctx.shadowColor=ledC;ctx.shadowBlur=8;
+  ctx.beginPath();ctx.arc(0,0,SZ*0.22,0,Math.PI*2);
+  ctx.fillStyle=ledC;ctx.fill();
+  ctx.restore();
+
+  // Pulse ring on active state
+  if(det||rel){
+    const ph=(Date.now()%900)/900;
+    const pr=SZ*(1+ph*2.2);
+    ctx.beginPath();ctx.arc(0,0,pr,0,Math.PI*2);
+    ctx.strokeStyle=(det?`rgba(239,68,68,${(1-ph)*0.6})`:`rgba(56,189,248,${(1-ph)*0.5})`);
+    ctx.lineWidth=1;ctx.stroke();
+  }
+
+  ctx.restore();
+
+  // Drone ID (outside rotate)
+  ctx.fillStyle='#334155';ctx.font=`${CS*0.011}px monospace`;
+  ctx.textAlign='center';ctx.textBaseline='top';
+  ctx.fillText(`D${id}`,cx,cy+SZ*2);
+}
+
+function drawBaseStation(){
+  const[bx,by]=sc(BSX,BSY);
+  const BW=CS*0.045,BH=CS*0.052;
+  const T=Date.now()/1000;
+  const sweep=T*1.1;
+  const R=CS*0.1;
+
+  ctx.save();ctx.translate(bx,by);
+
+  // Radar rings
+  for(let i=1;i<=3;i++){
+    ctx.beginPath();ctx.arc(0,0,R*i/3,0,Math.PI*2);
+    ctx.strokeStyle=`rgba(56,189,248,${0.08/i})`;ctx.lineWidth=0.8;ctx.stroke();
+  }
+
+  // Radar sweep sector
+  ctx.save();ctx.rotate(sweep%( Math.PI*2));
+  ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,R,0,Math.PI*0.35);ctx.closePath();
+  const sg=ctx.createRadialGradient(0,0,0,0,0,R);
+  sg.addColorStop(0,'rgba(56,189,248,0.28)');sg.addColorStop(1,'rgba(56,189,248,0)');
+  ctx.fillStyle=sg;ctx.fill();
+  ctx.restore();
+  // Sweep leading edge
+  ctx.save();ctx.rotate(sweep%(Math.PI*2)+Math.PI*0.35);
+  ctx.beginPath();ctx.moveTo(0,0);ctx.lineTo(R,0);
+  ctx.strokeStyle='rgba(56,189,248,0.65)';ctx.lineWidth=1;ctx.stroke();
+  ctx.restore();
+
+  // Building shadow
+  ctx.fillStyle='rgba(0,0,0,0.45)';
+  ctx.beginPath();ctx.ellipse(BW*.15,BH*.38,BW*1.3,BW*0.35,0,0,Math.PI*2);ctx.fill();
+
+  // Right face (darker)
+  ctx.beginPath();
+  ctx.moveTo(BW/2,-BH/2); ctx.lineTo(BW/2+BW*0.32,-BH/2-BH*0.2);
+  ctx.lineTo(BW/2+BW*0.32,BH/2-BH*0.2); ctx.lineTo(BW/2,BH/2);
+  ctx.closePath();
+  ctx.fillStyle='#162030';ctx.fill();
+
+  // Top face
+  ctx.beginPath();
+  ctx.moveTo(-BW/2,-BH/2); ctx.lineTo(-BW/2+BW*0.32,-BH/2-BH*0.2);
+  ctx.lineTo(BW/2+BW*0.32,-BH/2-BH*0.2); ctx.lineTo(BW/2,-BH/2);
+  ctx.closePath();
+  const topG=ctx.createLinearGradient(-BW/2,-BH/2,BW/2,-BH/2-BH*0.2);
+  topG.addColorStop(0,'#1e3048');topG.addColorStop(1,'#263d55');
+  ctx.fillStyle=topG;ctx.fill();
+  ctx.strokeStyle='rgba(255,255,255,0.08)';ctx.lineWidth=0.6;ctx.stroke();
+
+  // Front face
+  const fG=ctx.createLinearGradient(-BW/2,-BH/2,BW/2,BH/2);
+  fG.addColorStop(0,'#1a3048');fG.addColorStop(1,'#0f1f30');
+  ctx.fillStyle=fG;ctx.fillRect(-BW/2,-BH/2,BW,BH);
+  ctx.strokeStyle='rgba(255,255,255,0.07)';ctx.lineWidth=0.6;ctx.strokeRect(-BW/2,-BH/2,BW,BH);
+
+  // Horizontal structural lines on front
+  ctx.strokeStyle='rgba(255,255,255,0.05)';ctx.lineWidth=0.5;
+  for(let r=1;r<4;r++){
+    const ry=-BH/2+r*BH/4;
+    ctx.beginPath();ctx.moveTo(-BW/2,ry);ctx.lineTo(BW/2,ry);ctx.stroke();
+  }
+
+  // Windows (lit with glow)
+  const winRows=[-0.3,-0.05,0.2];
+  winRows.forEach(wr=>{
+    [[-0.28,BW*0.2],[0.08,BW*0.2]].forEach(([wc,ww])=>{
+      const wx=-BW/2+BW*(wc+0.5),wy=wr*BH,wh=BH*0.11;
+      ctx.save();
+      ctx.shadowColor='rgba(56,189,248,0.6)';ctx.shadowBlur=4;
+      ctx.fillStyle='rgba(56,189,248,0.55)';
+      ctx.fillRect(wx,wy,ww,wh);
+      ctx.restore();
+    });
+  });
+
+  // Antenna
+  const AH=BH*0.75;
+  const ax=BW*0.32/2,ay=-BH/2-BH*0.2;
+  // Antenna mast
+  ctx.strokeStyle='#7694a8';ctx.lineWidth=1.5;
+  ctx.beginPath();ctx.moveTo(ax,ay);ctx.lineTo(ax,ay-AH);ctx.stroke();
+  // Cross beams
+  [0.25,0.5,0.75].forEach(f=>{
+    const ty=ay-AH*f,hw=(1-f)*BW*0.28;
+    ctx.strokeStyle='#50718a';ctx.lineWidth=0.8;
+    ctx.beginPath();ctx.moveTo(ax-hw,ty);ctx.lineTo(ax+hw,ty);ctx.stroke();
+  });
+  // Blinking tip
+  const blink=Math.sin(T*3.5)>0.3;
+  ctx.save();
+  if(blink){ctx.shadowColor='#f87171';ctx.shadowBlur=10;}
+  ctx.beginPath();ctx.arc(ax,ay-AH,2.5,0,Math.PI*2);
+  ctx.fillStyle=blink?'#ef4444':'#7f1d1d';ctx.fill();
+  ctx.restore();
+
+  // Label
+  ctx.fillStyle='rgba(56,189,248,0.8)';
+  ctx.font=`bold ${CS*0.012}px 'Segoe UI',sans-serif`;
+  ctx.textAlign='center';ctx.textBaseline='bottom';
+  ctx.fillText('BASE STATION',BW*0.16,ay-AH-5);
+
+  ctx.restore();
+}
+
+function drawPackets(){
+  packets.forEach(p=>{
+    const[x1,y1]=sc(p.fx,p.fy);
+    const[x2,y2]=sc(p.tx,p.ty);
+    const mx=(x1+x2)/2,my=(y1+y2)/2;
+    const ddx=x2-x1,ddy=y2-y1,len=Math.hypot(ddx,ddy)||1;
+    // Control point perpendicular (curves to left of direction)
+    const cpx=mx-ddy/len*35,cpy=my+ddx/len*35;
+    const t=p.progress;
+    const bx=(1-t)*(1-t)*x1+2*(1-t)*t*cpx+t*t*x2;
+    const by=(1-t)*(1-t)*y1+2*(1-t)*t*cpy+t*t*y2;
+
+    p.trail.push({x:bx,y:by});
+    if(p.trail.length>10)p.trail.shift();
+
+    // Trail fade
+    if(p.trail.length>1){
+      for(let i=1;i<p.trail.length;i++){
+        const fa=i/p.trail.length;
+        ctx.beginPath();
+        ctx.moveTo(p.trail[i-1].x,p.trail[i-1].y);
+        ctx.lineTo(p.trail[i].x,p.trail[i].y);
+        ctx.strokeStyle=p.color+Math.round(fa*100).toString(16).padStart(2,'0');
+        ctx.lineWidth=1.2;ctx.stroke();
+      }
+    }
+
+    // Packet dot + glow
+    ctx.save();
+    ctx.shadowColor=p.color;ctx.shadowBlur=9;
+    ctx.beginPath();ctx.arc(bx,by,3,0,Math.PI*2);
+    ctx.fillStyle=p.color;ctx.fill();
+    ctx.restore();
+  });
+}
+
+function drawProgressBar(){
+  const prog=simDuration>0?Math.min(simTime/simDuration,1):0;
+  const col=ALGO_COL[currentAlgo]||'#60a5fa';
+  ctx.fillStyle='#10192a';ctx.fillRect(0,CS-4,CS,4);
+  ctx.fillStyle=col;ctx.fillRect(0,CS-4,CS*prog,4);
+  document.getElementById('topProg').value=prog;
+}
+
+function render(){
+  drawBackground();
+  drawAnomalyMarkers();
+  drawPackets();
+  for(const[ids,st]of Object.entries(droneState))drawDrone(st,parseInt(ids));
+  drawBaseStation();
+  drawProgressBar();
+}
+
+// ── animation loops ────────────────────────────────────────
+function simTick(now){
+  if(!playing)return;
+  if(lastRT===null)lastRT=now;
+  const rDt=(now-lastRT)/1000;lastRT=now;
+  const speed=parseInt(document.getElementById('spSlider').value);
+  const sDt=rDt*speed;
+  simTime=Math.min(simTime+sDt,simDuration);
+  moveDrones(sDt);
+  processTo(simTime);
+  packets=packets.filter(p=>p.progress<1);
+  packets.forEach(p=>p.progress=Math.min(1,p.progress+rDt*2.2));
+  document.getElementById('tBadge').textContent=`t = ${simTime.toFixed(2)} s`;
+  render();
+  if(simTime>=simDuration){
+    playing=false;
+    document.getElementById('playBtn').textContent='▶ Play';lastRT=null;
+  } else {
+    rafId=requestAnimationFrame(simTick);
+  }
+}
+
+// Idle: keep radar, propellers, markers alive when paused
+function idleTick(){
+  if(!playing){
+    for(const st of Object.values(droneState))st.propA+=0.035;
+    render();
+  }
+  idleRafId=requestAnimationFrame(idleTick);
+}
+
+// ── reset ──────────────────────────────────────────────────
+function reset(){
+  simTime=0;eventCursor=0;packets=[];anomalyMarkers=[];
+  stDel=0;stDrop=0;stLatSum=0;stHops=0;stFwd=0;
+  initDrones(25);
+  document.getElementById('feed').innerHTML='';
+  document.getElementById('tBadge').textContent='t = 0.00 s';
+  document.getElementById('topProg').value=0;
+  updateStats();render();
+  playing=false;document.getElementById('playBtn').textContent='▶ Play';
+  lastRT=null;cancelAnimationFrame(rafId);
+}
+
+// ── load ───────────────────────────────────────────────────
+async function load(algo){
+  cancelAnimationFrame(rafId);playing=false;
+  const ov=document.getElementById('ov'),eb=document.getElementById('errBox');
+  ov.classList.remove('h');eb.classList.remove('v');
+  document.getElementById('ldMsg').textContent=`Loading ${algo} data…`;
+  try{
+    events=await loadData(algo);currentAlgo=algo;
+    ov.classList.add('h');reset();
+  }catch(e){
+    document.getElementById('ldMsg').textContent='Could not load data';
+    eb.textContent=`Make sure you ran the simulation, then start the server:\n\n  python3 launch_animation.py\n\nError: ${e.message}`;
+    eb.classList.add('v');
+  }
+}
+
+// ── controls ───────────────────────────────────────────────
+document.getElementById('playBtn').addEventListener('click',()=>{
+  if(simTime>=simDuration){reset();return;}
+  playing=!playing;
+  document.getElementById('playBtn').textContent=playing?'⏸ Pause':'▶ Play';
+  if(playing){lastRT=null;rafId=requestAnimationFrame(simTick);}
+  else cancelAnimationFrame(rafId);
+});
+document.getElementById('rstBtn').addEventListener('click',()=>{cancelAnimationFrame(rafId);reset();});
+document.getElementById('relBtn').addEventListener('click',()=>{cancelAnimationFrame(rafId);load(currentAlgo);});
+document.getElementById('algoSel').addEventListener('change',e=>{cancelAnimationFrame(rafId);load(e.target.value);});
+document.getElementById('spSlider').addEventListener('input',e=>{
+  document.getElementById('spLbl').textContent=e.target.value+'×';
+});
+window.addEventListener('resize',()=>{resize();render();});
+
+// ── boot ───────────────────────────────────────────────────
+resize();initDrones(25);render();
+requestAnimationFrame(idleTick);
+load(document.getElementById('algoSel').value);
+</script>
+</body>
+</html>
